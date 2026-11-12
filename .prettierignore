@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+Slate_Antigravity_Spec_Pack
+packages/database/src/generated
+packages/database/prisma/migrations

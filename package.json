@@ -1,0 +1,41 @@
+{
+  "name": "slate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Slate — Institutional lecture transcription and AI-assisted study notes platform",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev:api": "corepack pnpm --filter @slate/api dev",
+    "dev:worker": "corepack pnpm --filter @slate/worker dev",
+    "dev:web": "corepack pnpm --filter @slate/web dev",
+    "test:e2e": "playwright test",
+    "build": "corepack pnpm --filter @slate/config build && corepack pnpm --filter @slate/contracts build && corepack pnpm --filter @slate/domain build && corepack pnpm --filter @slate/storage build && corepack pnpm --filter @slate/providers build && corepack pnpm --filter @slate/database build && corepack pnpm --filter @slate/api build && corepack pnpm --filter @slate/worker build && corepack pnpm --filter @slate/web build",
+    "type-check": "corepack pnpm -r --if-present type-check",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "corepack pnpm -r --if-present test",
+    "test:unit": "corepack pnpm -r --if-present test:unit",
+    "test:integration": "corepack pnpm --filter @slate/api test:integration && corepack pnpm --filter @slate/worker test:integration",
+    "db:generate": "corepack pnpm --filter @slate/database generate",
+    "db:migrate": "corepack pnpm --filter @slate/database migrate:deploy",
+    "db:migrate:dev": "corepack pnpm --filter @slate/database migrate:dev",
+    "db:seed": "corepack pnpm --filter @slate/database seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "^1.65.0",
+    "@types/node": "24.19.2",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.7",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.2",
+    "vitest": "5.1.0"
+  }
+}

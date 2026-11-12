@@ -1,0 +1,18 @@
+{
+  "project": "Slate",
+  "created": "2026-11-13",
+  "documents": [
+    "00_START_HERE_ANTIGRAVITY.md",
+    "01_PRODUCT_REQUIREMENTS.md",
+    "02_SYSTEM_ARCHITECTURE.md",
+    "03_DATA_MODEL.md",
+    "04_API_CONTRACT.md",
+    "05_AUDIO_AI_PIPELINE.md",
+    "06_FRONTEND_UX_SPEC.md",
+    "07_SECURITY_PRIVACY_OPERATIONS.md",
+    "08_TESTING_ACCEPTANCE.md",
+    "09_IMPLEMENTATION_PLAN.md",
+    "10_DECISIONS_AND_OPEN_ITEMS.md"
+  ],
+  "purpose": "Implementation-ready specification pack for Antigravity"
+}

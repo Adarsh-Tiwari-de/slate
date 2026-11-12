@@ -1,0 +1,47 @@
+{
+  "name": "@slate/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --conditions=development watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src --exclude \"src/**/*.integration.test.ts\"",
+    "test:unit": "vitest run src --exclude \"src/**/*.integration.test.ts\"",
+    "test:integration": "vitest run --no-file-parallelism .integration.test.ts"
+  },
+  "dependencies": {
+    "@slate/config": "workspace:*",
+    "@slate/contracts": "workspace:*",
+    "@slate/database": "workspace:*",
+    "@slate/domain": "workspace:*",
+    "@slate/storage": "workspace:*",
+    "argon2": "0.45.2",
+    "bullmq": "6.7.5",
+    "cookie-parser": "1.4.7",
+    "cors": "2.8.6",
+    "dotenv": "18.0.10",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.4",
+    "helmet": "8.3.0",
+    "ioredis": "6.0.0",
+    "pdfkit": "^0.20.2",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.10",
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.2",
+    "@types/pdfkit": "^0.17.7",
+    "@types/supertest": "7.2.1",
+    "supertest": "7.3.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "5.1.0"
+  }
+}

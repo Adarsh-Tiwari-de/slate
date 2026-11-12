@@ -1,0 +1,629 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+
+  @@map("user_status")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  DROPPED
+  COMPLETED
+
+  @@map("enrollment_status")
+}
+
+enum LectureProcessingStatus {
+  UPLOADED
+  QUEUED
+  PREPROCESSING
+  TRANSCRIBING
+  DIARIZING
+  GENERATING_NOTES
+  REVIEW_REQUIRED
+  FAILED
+  CANCELLED
+  COMPLETED
+
+  @@map("lecture_processing_status")
+}
+
+enum LecturePublicationStatus {
+  DRAFT
+  UNPUBLISHED
+  PUBLISHED
+  TRASHED
+
+  @@map("lecture_publication_status")
+}
+
+enum AudioLanguageHint {
+  AUTO
+  EN
+  HI
+  HINGLISH
+
+  @@map("audio_language_hint")
+}
+
+enum LectureAssetKind {
+  ORIGINAL_AUDIO
+  PREPROCESSED_WAV
+  EXPORT_PDF
+  EXPORT_DOCX
+  EXPORT_TXT
+
+  @@map("lecture_asset_kind")
+}
+
+enum UploadSessionStatus {
+  PENDING
+  UPLOADED
+  COMPLETED
+  EXPIRED
+  CANCELLED
+
+  @@map("upload_session_status")
+}
+
+enum ProcessingRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+
+  @@map("processing_run_status")
+}
+
+enum ProcessingTriggerType {
+  INITIAL_UPLOAD
+  RETRY
+  REPROCESS_ALL
+  REPROCESS_NOTES
+
+  @@map("processing_trigger_type")
+}
+
+enum OutboxEventStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+
+  @@map("outbox_event_status")
+}
+
+enum TranscriptSource {
+  MACHINE
+  TEACHER_EDIT
+  REPROCESS
+  IMPORT
+
+  @@map("transcript_source")
+}
+
+enum TranscriptVersionStatus {
+  DRAFT
+  CURRENT
+  SUPERSEDED
+
+  @@map("transcript_version_status")
+}
+
+enum TranscriptLanguageMode {
+  HINDI
+  ENGLISH
+  HINGLISH
+  MIXED
+  UNKNOWN
+
+  @@map("transcript_language_mode")
+}
+
+enum TranscriptSpeakerKind {
+  TEACHER
+  STUDENT
+  UNKNOWN
+  OTHER
+
+  @@map("transcript_speaker_kind")
+}
+
+enum NotesSource {
+  MACHINE
+  TEACHER_EDIT
+  REPROCESS
+  IMPORT
+
+  @@map("notes_source")
+}
+
+enum NotesVersionStatus {
+  DRAFT
+  CURRENT
+  SUPERSEDED
+
+  @@map("notes_version_status")
+}
+
+enum ProviderType {
+  STT
+  DIARIZATION
+  LLM
+  AUDIO_PREPROCESSING
+
+  @@map("provider_type")
+}
+
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  email              String     @unique
+  displayName        String     @map("display_name")
+  passwordHash       String     @map("password_hash")
+  role               UserRole
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(true) @map("must_change_password")
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  passwordChangedAt  DateTime?  @map("password_changed_at") @db.Timestamptz(6)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions                   Session[]
+  auditEvents                AuditEvent[]
+  teacherAssignments         TeacherAssignment[] @relation("TeacherAssignments")
+  teacherAssignmentsAssigned TeacherAssignment[] @relation("TeacherAssignmentsAssigned")
+  studentEnrollments         StudentEnrollment[] @relation("StudentEnrollments")
+  studentEnrollmentsAssigned StudentEnrollment[] @relation("StudentEnrollmentsAssigned")
+  ownedLectures              Lecture[]           @relation("OwnedLectures")
+  publishedLectures          Lecture[]           @relation("PublishedLectures")
+  deletedLectures            Lecture[]           @relation("DeletedLectures")
+  uploadSessions             UploadSession[]     @relation("TeacherUploadSessions")
+  processingRuns             ProcessingRun[]     @relation("RequestedProcessingRuns")
+  createdTranscriptVersions  TranscriptVersion[] @relation("CreatedTranscriptVersions")
+  createdNotesVersions       NotesVersion[]      @relation("CreatedNotesVersions")
+  createdShareLinks          ShareLink[]         @relation("CreatedShareLinks")
+  revokedShareLinks          ShareLink[]         @relation("RevokedShareLinks")
+  notifications              Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id             String    @id @default(uuid()) @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  csrfTokenHash  String    @map("csrf_token_hash")
+  userId         String    @map("user_id") @db.Uuid
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  idleExpiresAt  DateTime  @map("idle_expires_at") @db.Timestamptz(6)
+  lastActivityAt DateTime  @default(now()) @map("last_activity_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  ipAddress      String?   @map("ip_address") @db.Inet
+  userAgent      String?   @map("user_agent")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuditEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actorUser    User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id") @db.Uuid
+  occurredAt   DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  requestId    String?  @map("request_id")
+  ipAddress    String?  @map("ip_address") @db.Inet
+  userAgent    String?  @map("user_agent")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@index([occurredAt(sort: Desc)])
+  @@index([resourceType, resourceId, occurredAt(sort: Desc)])
+  @@map("audit_events")
+}
+
+model Course {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  title       String
+  description String   @default("")
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  semesters Semester[]
+  lectures  Lecture[]
+
+  @@map("courses")
+}
+
+model Semester {
+  id        String    @id @default(uuid()) @db.Uuid
+  courseId  String    @map("course_id") @db.Uuid
+  course    Course    @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  code      String
+  name      String
+  startsAt  DateTime? @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(6)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subjects    Subject[]
+  enrollments StudentEnrollment[]
+  lectures    Lecture[]
+
+  @@unique([courseId, code])
+  @@index([courseId, isActive])
+  @@map("semesters")
+}
+
+model Subject {
+  id          String   @id @default(uuid()) @db.Uuid
+  semesterId  String   @map("semester_id") @db.Uuid
+  semester    Semester @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  code        String
+  title       String
+  description String   @default("")
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  teacherAssignments TeacherAssignment[]
+  enrollments        StudentEnrollment[]
+  lectures           Lecture[]
+  uploadSessions     UploadSession[]
+
+  @@unique([semesterId, code])
+  @@index([semesterId, isArchived])
+  @@map("subjects")
+}
+
+model TeacherAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  teacherId    String   @map("teacher_id") @db.Uuid
+  teacher      User     @relation("TeacherAssignments", fields: [teacherId], references: [id], onDelete: Cascade)
+  subjectId    String   @map("subject_id") @db.Uuid
+  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  assignedBy   User?    @relation("TeacherAssignmentsAssigned", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([teacherId, subjectId])
+  @@index([subjectId])
+  @@map("teacher_assignments")
+}
+
+model StudentEnrollment {
+  id           String           @id @default(uuid()) @db.Uuid
+  studentId    String           @map("student_id") @db.Uuid
+  student      User             @relation("StudentEnrollments", fields: [studentId], references: [id], onDelete: Cascade)
+  semesterId   String           @map("semester_id") @db.Uuid
+  semester     Semester         @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  subjectId    String?          @map("subject_id") @db.Uuid
+  subject      Subject?         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  status       EnrollmentStatus @default(ACTIVE)
+  enrolledById String?          @map("enrolled_by_id") @db.Uuid
+  enrolledBy   User?            @relation("StudentEnrollmentsAssigned", fields: [enrolledById], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([studentId, status])
+  @@index([semesterId, status])
+  @@index([subjectId, status])
+  @@map("student_enrollments")
+}
+
+model Lecture {
+  id                        String                    @id @default(uuid()) @db.Uuid
+  title                     String
+  description               String                    @default("")
+  languageHint              AudioLanguageHint         @default(AUTO) @map("language_hint")
+  lectureDate               DateTime?                 @map("lecture_date") @db.Date
+  courseId                  String                    @map("course_id") @db.Uuid
+  course                    Course                    @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  semesterId                String                    @map("semester_id") @db.Uuid
+  semester                  Semester                  @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  subjectId                 String                    @map("subject_id") @db.Uuid
+  subject                   Subject                   @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  ownerTeacherId            String                    @map("owner_teacher_id") @db.Uuid
+  ownerTeacher              User                      @relation("OwnedLectures", fields: [ownerTeacherId], references: [id], onDelete: Restrict)
+  processingStatus          LectureProcessingStatus   @default(UPLOADED) @map("processing_status")
+  publicationStatus         LecturePublicationStatus  @default(DRAFT) @map("publication_status")
+  publishedAt               DateTime?                 @map("published_at") @db.Timestamptz(6)
+  publishedById             String?                   @map("published_by_id") @db.Uuid
+  publishedBy               User?                     @relation("PublishedLectures", fields: [publishedById], references: [id], onDelete: SetNull)
+  preTrashPublicationStatus LecturePublicationStatus? @map("pre_trash_publication_status")
+  deletedAt                 DateTime?                 @map("deleted_at") @db.Timestamptz(6)
+  deletedById               String?                   @map("deleted_by_id") @db.Uuid
+  deletedBy                 User?                     @relation("DeletedLectures", fields: [deletedById], references: [id], onDelete: SetNull)
+  purgeAfter                DateTime?                 @map("purge_after") @db.Timestamptz(6)
+  durationMs                Int?                      @map("duration_ms")
+  activeTranscriptVersionId String?                   @map("active_transcript_version_id") @db.Uuid
+  activeNotesVersionId      String?                   @map("active_notes_version_id") @db.Uuid
+  createdAt                 DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assets             LectureAsset[]
+  uploadSessions     UploadSession[]
+  processingRuns     ProcessingRun[]
+  transcriptVersions TranscriptVersion[]
+  notesVersions      NotesVersion[]
+  shareLinks         ShareLink[]
+
+  @@index([subjectId, publicationStatus, deletedAt])
+  @@index([ownerTeacherId, deletedAt])
+  @@index([semesterId, publicationStatus, deletedAt])
+  @@index([processingStatus, updatedAt])
+  @@index([publicationStatus, purgeAfter])
+  @@map("lectures")
+}
+
+model LectureAsset {
+  id               String           @id @default(uuid()) @db.Uuid
+  lectureId        String           @map("lecture_id") @db.Uuid
+  lecture          Lecture          @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  kind             LectureAssetKind
+  storageKey       String           @unique @map("storage_key")
+  mimeType         String           @map("mime_type")
+  originalFilename String           @map("original_filename")
+  sizeBytes        Int              @map("size_bytes")
+  sha256           String
+  durationMs       Int?             @map("duration_ms")
+  sampleRate       Int?             @map("sample_rate")
+  channels         Int?
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([lectureId, kind])
+  @@map("lecture_assets")
+}
+
+model UploadSession {
+  id                String              @id @default(uuid()) @db.Uuid
+  teacherId         String              @map("teacher_id") @db.Uuid
+  teacher           User                @relation("TeacherUploadSessions", fields: [teacherId], references: [id], onDelete: Cascade)
+  courseId          String              @map("course_id") @db.Uuid
+  semesterId        String              @map("semester_id") @db.Uuid
+  subjectId         String              @map("subject_id") @db.Uuid
+  subject           Subject             @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  title             String
+  description       String              @default("")
+  languageHint      AudioLanguageHint   @default(AUTO) @map("language_hint")
+  lectureDate       DateTime?           @map("lecture_date") @db.Date
+  declaredFilename  String              @map("declared_filename")
+  declaredMimeType  String              @map("declared_mime_type")
+  declaredSizeBytes Int                 @map("declared_size_bytes")
+  storageKey        String              @unique @map("storage_key")
+  uploadedSizeBytes Int?                @map("uploaded_size_bytes")
+  uploadedSha256    String?             @map("uploaded_sha256")
+  status            UploadSessionStatus @default(PENDING)
+  expiresAt         DateTime            @map("expires_at") @db.Timestamptz(6)
+  lectureId         String?             @map("lecture_id") @db.Uuid
+  lecture           Lecture?            @relation(fields: [lectureId], references: [id], onDelete: SetNull)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([teacherId, status])
+  @@index([expiresAt])
+  @@map("upload_sessions")
+}
+
+model ProcessingRun {
+  id               String                  @id @default(uuid()) @db.Uuid
+  lectureId        String                  @map("lecture_id") @db.Uuid
+  lecture          Lecture                 @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  triggerType      ProcessingTriggerType   @default(INITIAL_UPLOAD) @map("trigger_type")
+  status           ProcessingRunStatus     @default(QUEUED)
+  currentStage     LectureProcessingStatus @default(QUEUED) @map("current_stage")
+  progressPercent  Int?                    @map("progress_percent") @db.SmallInt
+  stageMessage     String?                 @map("stage_message")
+  attemptCount     Int                     @default(0) @map("attempt_count")
+  workerId         String?                 @map("worker_id")
+  leaseExpiresAt   DateTime?               @map("lease_expires_at") @db.Timestamptz(6)
+  startedAt        DateTime?               @map("started_at") @db.Timestamptz(6)
+  finishedAt       DateTime?               @map("finished_at") @db.Timestamptz(6)
+  errorCode        String?                 @map("error_code")
+  safeErrorMessage String?                 @map("safe_error_message")
+  providerSnapshot Json                    @default("{}") @map("provider_snapshot")
+  createdByUserId  String                  @map("created_by_user_id") @db.Uuid
+  createdByUser    User                    @relation("RequestedProcessingRuns", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  transcriptVersions TranscriptVersion[]
+  notesVersions      NotesVersion[]
+
+  @@index([lectureId, createdAt(sort: Desc)])
+  @@index([status, updatedAt])
+  @@map("processing_runs")
+}
+
+model OutboxEvent {
+  id            String            @id @default(uuid()) @db.Uuid
+  eventType     String            @map("event_type")
+  aggregateType String            @map("aggregate_type")
+  aggregateId   String            @map("aggregate_id") @db.Uuid
+  payload       Json
+  status        OutboxEventStatus @default(PENDING)
+  attempts      Int               @default(0)
+  nextAttemptAt DateTime          @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  publishedAt   DateTime?         @map("published_at") @db.Timestamptz(6)
+  lastError     String?           @map("last_error")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextAttemptAt])
+  @@index([aggregateId])
+  @@map("outbox_events")
+}
+
+model TranscriptVersion {
+  id               String                  @id @default(uuid()) @db.Uuid
+  lectureId        String                  @map("lecture_id") @db.Uuid
+  lecture          Lecture                 @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  versionNumber    Int                     @map("version_number")
+  source           TranscriptSource
+  status           TranscriptVersionStatus @default(DRAFT)
+  languageDetected String[]                @default([]) @map("language_detected")
+  languageMode     TranscriptLanguageMode  @default(UNKNOWN) @map("language_mode")
+  providerId       String?                 @map("provider_id")
+  modelId          String?                 @map("model_id")
+  provenanceJson   Json                    @default("{}") @map("provenance_json")
+  processingRunId  String?                 @map("processing_run_id") @db.Uuid
+  processingRun    ProcessingRun?          @relation(fields: [processingRunId], references: [id], onDelete: SetNull)
+  createdByUserId  String?                 @map("created_by_user_id") @db.Uuid
+  createdByUser    User?                   @relation("CreatedTranscriptVersions", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  speakers      TranscriptSpeaker[]
+  segments      TranscriptSegment[]
+  notesVersions NotesVersion[]
+
+  @@unique([lectureId, versionNumber])
+  @@index([lectureId, versionNumber(sort: Desc)])
+  @@map("transcript_versions")
+}
+
+model TranscriptSpeaker {
+  id                   String                @id @default(uuid()) @db.Uuid
+  transcriptVersionId  String                @map("transcript_version_id") @db.Uuid
+  transcriptVersion    TranscriptVersion     @relation(fields: [transcriptVersionId], references: [id], onDelete: Cascade)
+  providerLabel        String?               @map("provider_label")
+  displayLabel         String                @map("display_label")
+  speakerKind          TranscriptSpeakerKind @default(UNKNOWN) @map("speaker_kind")
+  isPrimaryTeacher     Boolean               @default(false) @map("is_primary_teacher")
+  referenceMatchMethod String?               @map("reference_match_method")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  segments TranscriptSegment[]
+
+  @@index([transcriptVersionId])
+  @@map("transcript_speakers")
+}
+
+model TranscriptSegment {
+  id                  String             @id @default(uuid()) @db.Uuid
+  transcriptVersionId String             @map("transcript_version_id") @db.Uuid
+  transcriptVersion   TranscriptVersion  @relation(fields: [transcriptVersionId], references: [id], onDelete: Cascade)
+  sequenceNumber      Int                @map("sequence_number")
+  startMs             Int                @map("start_ms")
+  endMs               Int                @map("end_ms")
+  text                String
+  languageCode        String?            @map("language_code")
+  speakerId           String?            @map("speaker_id") @db.Uuid
+  speaker             TranscriptSpeaker? @relation(fields: [speakerId], references: [id], onDelete: SetNull)
+  confidence          Float?
+  isEdited            Boolean            @default(false) @map("is_edited")
+  overlapGroup        String?            @map("overlap_group")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([transcriptVersionId, sequenceNumber])
+  @@index([transcriptVersionId, startMs])
+  @@map("transcript_segments")
+}
+
+model NotesVersion {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  lectureId           String                 @map("lecture_id") @db.Uuid
+  lecture             Lecture                @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  transcriptVersionId String                 @map("transcript_version_id") @db.Uuid
+  transcriptVersion   TranscriptVersion      @relation(fields: [transcriptVersionId], references: [id], onDelete: Restrict)
+  versionNumber       Int                    @map("version_number")
+  source              NotesSource
+  status              NotesVersionStatus     @default(DRAFT)
+  languageMode        TranscriptLanguageMode @default(UNKNOWN) @map("language_mode")
+  schemaVersion       Int                    @default(1) @map("schema_version")
+  contentJson         Json                   @map("content_json")
+  renderedMarkdown    String                 @map("rendered_markdown")
+  providerId          String?                @map("provider_id")
+  modelId             String?                @map("model_id")
+  processingRunId     String?                @map("processing_run_id") @db.Uuid
+  processingRun       ProcessingRun?         @relation(fields: [processingRunId], references: [id], onDelete: SetNull)
+  createdByUserId     String?                @map("created_by_user_id") @db.Uuid
+  createdByUser       User?                  @relation("CreatedNotesVersions", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([lectureId, versionNumber])
+  @@index([lectureId, versionNumber(sort: Desc)])
+  @@map("notes_versions")
+}
+
+model ShareLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  lectureId       String    @map("lecture_id") @db.Uuid
+  lecture         Lecture   @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  tokenHash       String    @unique @map("token_hash")
+  tokenPrefix     String    @map("token_prefix")
+  label           String?
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdBy       User      @relation("CreatedShareLinks", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  revokedById     String?   @map("revoked_by_id") @db.Uuid
+  revokedBy       User?     @relation("RevokedShareLinks", fields: [revokedById], references: [id], onDelete: SetNull)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(6)
+  lastAccessedAt  DateTime? @map("last_accessed_at") @db.Timestamptz(6)
+  accessCount     BigInt    @default(0) @map("access_count")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([lectureId, revokedAt, createdAt(sort: Desc)])
+  @@map("share_links")
+}
+
+model ProviderConfig {
+  id                String       @id @default(uuid()) @db.Uuid
+  providerType      ProviderType @map("provider_type")
+  providerId        String       @map("provider_id")
+  displayName       String       @map("display_name")
+  isEnabled         Boolean      @default(true) @map("is_enabled")
+  isDefault         Boolean      @default(false) @map("is_default")
+  configurationJson Json         @default("{}") @map("configuration_json")
+  secretReference   String?      @map("secret_reference")
+  lastTestedAt      DateTime?    @map("last_tested_at") @db.Timestamptz(6)
+  lastTestStatus    String?      @map("last_test_status")
+  lastTestMessage   String?      @map("last_test_message")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([providerType, providerId])
+  @@index([providerType, isEnabled, isDefault])
+  @@map("provider_configs")
+}
+
+model Notification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String
+  title        String
+  body         String
+  resourceType String?   @map("resource_type")
+  resourceId   String?   @map("resource_id") @db.Uuid
+  readAt       DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}

@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme {
+  --color-bg: var(--slate-bg);
+  --color-surface: var(--slate-surface);
+  --color-surface-elevated: var(--slate-surface-elevated);
+  --color-text: var(--slate-text);
+  --color-text-muted: var(--slate-text-muted);
+  --color-border: var(--slate-border);
+  --color-primary: var(--slate-primary);
+  --color-primary-hover: var(--slate-primary-hover);
+  --color-primary-fg: var(--slate-primary-fg);
+  --color-success: var(--slate-success);
+  --color-success-bg: var(--slate-success-bg);
+  --color-warning: var(--slate-warning);
+  --color-warning-bg: var(--slate-warning-bg);
+  --color-danger: var(--slate-danger);
+  --color-danger-bg: var(--slate-danger-bg);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--slate-bg);
+    color: var(--slate-text);
+    font-family:
+      "Inter",
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--slate-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

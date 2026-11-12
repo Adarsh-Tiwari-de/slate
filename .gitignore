@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.env
+.env.local
+.env.*.local
+!.env.example
+storage/
+tmp/
+*.tsbuildinfo
+packages/database/src/generated/
+playwright-report/
+test-results/
