@@ -12,3 +12,8 @@ tmp/
 packages/database/src/generated/
 playwright-report/
 test-results/
+.slate-pids.json
+dump.rdb
+__pycache__/
+*.pyc
+*_files/

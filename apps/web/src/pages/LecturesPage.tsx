@@ -1,7 +1,7 @@
 import type { LectureSummaryDto, ScopedSubjectDto } from "@slate/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { StatusBadge } from "../components/StatusBadge";
 import { apiRequest, type ApiClientError } from "../lib/api-client";
 import { useAuth } from "../lib/use-auth";
@@ -20,8 +20,11 @@ function formatDurationMs(durationMs: number | null): string {
 
 export function LecturesPage() {
   const { session } = useAuth();
-  const [search, setSearch] = useState("");
-  const [selectedSubjectId, setSelectedSubjectId] = useState("");
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [selectedSubjectId, setSelectedSubjectId] = useState(
+    () => searchParams.get("subjectId") ?? "",
+  );
   const [publicationFilter, setPublicationFilter] = useState("");
 
   const subjectsQuery = useQuery<{ items: ScopedSubjectDto[] }, ApiClientError>({

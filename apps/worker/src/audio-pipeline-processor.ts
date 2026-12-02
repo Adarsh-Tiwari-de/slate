@@ -349,13 +349,21 @@ export class RealAudioPipelineProcessor implements LecturePipelineProcessor {
       );
 
       await this.deps.prisma.$transaction(async (tx) => {
-        await tx.lectureAsset.create({
-          data: {
+        await tx.lectureAsset.upsert({
+          where: { storageKey: preprocessedKey },
+          create: {
             lectureId: lecture.id,
             kind: "PREPROCESSED_WAV",
             storageKey: preprocessedKey,
             mimeType: "audio/wav",
             originalFilename: `preprocessed-${ctx.runId}.wav`,
+            sizeBytes: wavMeta.sizeBytes,
+            sha256: wavMeta.sha256,
+            durationMs: preprocessed.durationMs,
+            sampleRate: preprocessed.sampleRate,
+            channels: preprocessed.channels,
+          },
+          update: {
             sizeBytes: wavMeta.sizeBytes,
             sha256: wavMeta.sha256,
             durationMs: preprocessed.durationMs,

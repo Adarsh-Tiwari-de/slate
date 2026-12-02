@@ -201,8 +201,24 @@ export function UploadLecturePage() {
               <input
                 id="upload-date"
                 type="date"
+                max={(() => {
+                  const now = new Date();
+                  const y = now.getFullYear();
+                  const m = String(now.getMonth() + 1).padStart(2, "0");
+                  const d = String(now.getDate()).padStart(2, "0");
+                  return `${y}-${m}-${d}`;
+                })()}
                 value={lectureDate}
-                onChange={(e) => setLectureDate(e.target.value)}
+                onChange={(e) => {
+                  const now = new Date();
+                  const maxDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                  const val = e.target.value;
+                  if (val && val > maxDate) {
+                    setLectureDate(maxDate);
+                  } else {
+                    setLectureDate(val);
+                  }
+                }}
                 className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
               />
             </div>

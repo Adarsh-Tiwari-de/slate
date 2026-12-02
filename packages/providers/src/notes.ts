@@ -74,12 +74,80 @@ export function extractJsonObjectFromLlmText(rawText: string): unknown {
   return JSON.parse(cleaned);
 }
 
+function coerceNotesShape(
+  raw: unknown,
+  validSegmentIds: Set<string>,
+  fallbackTitle: string,
+): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw;
+  }
+  const obj = raw as Record<string, unknown>;
+  const asStringArray = (val: unknown): string[] =>
+    Array.isArray(val) ? val.filter((v): v is string => typeof v === "string" && v.trim() !== "") : [];
+
+  const sections = Array.isArray(obj.sections)
+    ? obj.sections.map((sec) => {
+        if (!sec || typeof sec !== "object" || Array.isArray(sec)) return sec;
+        const s = sec as Record<string, unknown>;
+        const definitions = Array.isArray(s.definitions)
+          ? s.definitions
+              .map((d) => {
+                if (typeof d === "string" && d.trim()) {
+                  return { term: d.trim().slice(0, 200), definition: d.trim().slice(0, 2000) };
+                }
+                return d;
+              })
+              .filter((d) => d && typeof d === "object")
+          : [];
+        return {
+          ...s,
+          keyPoints: asStringArray(s.keyPoints),
+          definitions,
+          examples: asStringArray(s.examples),
+          sourceSegmentIds: Array.isArray(s.sourceSegmentIds)
+            ? s.sourceSegmentIds.filter(
+                (id): id is string => typeof id === "string" && validSegmentIds.has(id),
+              )
+            : [],
+        };
+      })
+    : [];
+
+  const importantTerms = Array.isArray(obj.importantTerms)
+    ? obj.importantTerms
+        .map((t) => {
+          if (typeof t === "string" && t.trim()) {
+            return { term: t.trim().slice(0, 200), explanation: "Referenced in lecture." };
+          }
+          return t;
+        })
+        .filter((t) => t && typeof t === "object")
+    : [];
+
+  const unclear = asStringArray(obj.unclearPoints);
+
+  return {
+    ...obj,
+    schemaVersion: 1,
+    title: typeof obj.title === "string" && obj.title.trim() ? obj.title : fallbackTitle,
+    learningObjectives: asStringArray(obj.learningObjectives),
+    sections,
+    importantTerms,
+    recap: asStringArray(obj.recap),
+    questionsForRevision: asStringArray(obj.questionsForRevision),
+    ...(unclear.length > 0 ? { unclearPoints: unclear } : {}),
+  };
+}
+
 function normalizeAndValidateNotes(
   rawText: string,
   validSegmentIds: Set<string>,
+  fallbackTitle: string,
 ): StructuredNotesContent {
   const parsed = extractJsonObjectFromLlmText(rawText);
-  const validated = StructuredNotesContentSchema.parse(parsed);
+  const coerced = coerceNotesShape(parsed, validSegmentIds, fallbackTitle);
+  const validated = StructuredNotesContentSchema.parse(coerced);
 
   // Ensure every section reference traces only to actual segments of the transcript.
   return {
@@ -105,7 +173,11 @@ export async function generateValidatedNotes(
 
   const firstAttempt = await provider.generateNotesRaw(request);
   try {
-    const content = normalizeAndValidateNotes(firstAttempt.rawText, validSegmentIds);
+    const content = normalizeAndValidateNotes(
+      firstAttempt.rawText,
+      validSegmentIds,
+      request.lectureTitle,
+    );
     return {
       providerId: firstAttempt.providerId,
       modelId: firstAttempt.modelId,
@@ -122,7 +194,11 @@ export async function generateValidatedNotes(
     });
 
     try {
-      const content = normalizeAndValidateNotes(repairAttempt.rawText, validSegmentIds);
+      const content = normalizeAndValidateNotes(
+        repairAttempt.rawText,
+        validSegmentIds,
+        request.lectureTitle,
+      );
       return {
         providerId: repairAttempt.providerId,
         modelId: repairAttempt.modelId,
@@ -151,13 +227,56 @@ function buildNotesPrompts(request: NotesGenerationRequest): { system: string; u
     "- Do NOT invent definitions, examples, dates, or claims absent from the transcript.",
     "- If part of the lecture is ambiguous or incomplete, list it under unclearPoints instead of inventing facts.",
     "- Populate sourceSegmentIds using only exact UUIDs present in the input segments.",
-    "- Output strictly one JSON object with schemaVersion: 1, title, overview, learningObjectives, sections (heading, summary, keyPoints, definitions, examples, sourceSegmentIds), importantTerms, recap, questionsForRevision, and optional unclearPoints.",
+    "- Output strictly one JSON object matching this exact schema (no markdown, no extra keys):",
+    '  {"schemaVersion":1,"title":"...","overview":"...","learningObjectives":["..."],"sections":[{"heading":"...","summary":"...","keyPoints":["..."],"definitions":[{"term":"...","definition":"..."}],"examples":["..."],"sourceSegmentIds":["<exact-uuid>"]}],"importantTerms":[{"term":"...","explanation":"..."}],"recap":["..."],"questionsForRevision":["..."],"unclearPoints":["..."]}',
+    "- Every array field (learningObjectives, keyPoints, definitions, examples, sourceSegmentIds, importantTerms, recap, questionsForRevision) must be an array (use [] if empty).",
   ].join("\n");
 
-  const transcriptLines = request.segments.map((seg) => {
-    const ts = `${Math.floor(seg.startMs / 1000)}s`;
-    return `[${seg.id}] (${ts}, ${seg.speakerLabel} [${seg.speakerKind}]): ${seg.text}`;
-  });
+  const transcriptLines: string[] = [];
+  if (request.segments.length > 60) {
+    // Group consecutive same-speaker segments into 20s windows to keep prompt tokens compact.
+    let current: {
+      id: string;
+      startMs: number;
+      speakerLabel: string;
+      speakerKind: TranscriptSpeakerKind;
+      texts: string[];
+    } | null = null;
+    for (const seg of request.segments) {
+      if (
+        current &&
+        current.speakerLabel === seg.speakerLabel &&
+        seg.startMs - current.startMs < 20_000
+      ) {
+        current.texts.push(seg.text);
+      } else {
+        if (current) {
+          const ts = `${Math.floor(current.startMs / 1000)}s`;
+          transcriptLines.push(
+            `[${current.id}] (${ts}, ${current.speakerLabel} [${current.speakerKind}]): ${current.texts.join(" ")}`,
+          );
+        }
+        current = {
+          id: seg.id,
+          startMs: seg.startMs,
+          speakerLabel: seg.speakerLabel,
+          speakerKind: seg.speakerKind,
+          texts: [seg.text],
+        };
+      }
+    }
+    if (current) {
+      const ts = `${Math.floor(current.startMs / 1000)}s`;
+      transcriptLines.push(
+        `[${current.id}] (${ts}, ${current.speakerLabel} [${current.speakerKind}]): ${current.texts.join(" ")}`,
+      );
+    }
+  } else {
+    for (const seg of request.segments) {
+      const ts = `${Math.floor(seg.startMs / 1000)}s`;
+      transcriptLines.push(`[${seg.id}] (${ts}, ${seg.speakerLabel} [${seg.speakerKind}]): ${seg.text}`);
+    }
+  }
 
   const userParts = [
     `Lecture Title: ${request.lectureTitle}`,
@@ -181,7 +300,7 @@ async function fetchJsonChatCompletion(params: {
   fetchImpl?: typeof fetch;
 }): Promise<string> {
   const doFetch = params.fetchImpl ?? fetch;
-  const response = await doFetch(params.url, {
+  let response = await doFetch(params.url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -189,6 +308,20 @@ async function fetchJsonChatCompletion(params: {
     },
     body: JSON.stringify(params.body),
   });
+
+  if (response.status === 429 && !params.fetchImpl) {
+    const retryAfterSec = Number(response.headers.get("retry-after") ?? "8");
+    const delayMs = Math.min(Math.max(Number.isFinite(retryAfterSec) ? retryAfterSec * 1000 : 8000, 2000), 20_000);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    response = await doFetch(params.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...params.headers,
+      },
+      body: JSON.stringify(params.body),
+    });
+  }
 
   if (response.status === 401 || response.status === 403) {
     throw new ProviderConfigurationError(

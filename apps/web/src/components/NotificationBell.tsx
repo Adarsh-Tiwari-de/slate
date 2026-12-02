@@ -68,7 +68,7 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label="Notifications panel"
-          className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-border bg-surface shadow-lg z-40 overflow-hidden"
+          className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-lg z-50 overflow-hidden"
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg/40">
             <h2 className="text-sm font-semibold text-text">Notifications</h2>
